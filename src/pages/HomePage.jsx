@@ -2,10 +2,14 @@ import { useState, useMemo } from 'react';
 import { useData } from '../context/DataContext';
 import { formatQty, getStatusClass } from '../utils/helpers';
 import { ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
+import ProductModal from '../components/ProductModal';
+import BatchModal from '../components/BatchModal';
 
 export default function HomePage() {
   const { allData, allDates, isLoaded, displayUnit, setDisplayUnit, convertQty } = useData();
   const [currentDateIndex, setCurrentDateIndex] = useState(allDates.length - 1);
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedBatch, setSelectedBatch] = useState(null);
 
   const currentDate = allDates[currentDateIndex] || null;
 
@@ -15,10 +19,12 @@ export default function HomePage() {
   }, [allData, currentDate]);
 
   const summary = useMemo(() => {
-    if (!dayData.length) return { total: 0, running: 0, completed: 0, products: 0, stages: 0 };
+    if (!dayData.length) return { total: 0, running: 0, completed: 0, products: 0, stages: 0, meanVariance: 0 };
     
     let running = 0;
     let completed = 0;
+    let totalVariance = 0;
+    let varianceCount = 0;
     const prodSet = new Set();
     const stageSet = new Set();
 
@@ -28,14 +34,22 @@ export default function HomePage() {
       if (st === 'completed') completed++;
       prodSet.add(d.product);
       stageSet.add(d.stage);
+      
+      if (typeof d._varianceNum === 'number') {
+        totalVariance += d._varianceNum;
+        varianceCount++;
+      }
     });
+
+    const meanVariance = varianceCount > 0 ? (totalVariance / varianceCount) : 0;
 
     return {
       total: dayData.length,
       running,
       completed,
       products: prodSet.size,
-      stages: stageSet.size
+      stages: stageSet.size,
+      meanVariance
     };
   }, [dayData]);
 
@@ -131,6 +145,10 @@ export default function HomePage() {
           <div className="stat-value">{summary.products}</div>
           <div className="stat-label">Products</div>
         </div>
+        <div className="glass-card stat-card">
+          <div className="stat-value">{summary.meanVariance.toFixed(1)}</div>
+          <div className="stat-label">Avg Variance</div>
+        </div>
       </div>
 
       <div className="section-header">
@@ -141,7 +159,14 @@ export default function HomePage() {
       {groupedData.length > 0 ? (
         groupedData.map(({ productName, statuses, country }) => (
           <div key={productName} className="product-group">
-            <h3 className="product-name">
+            <h3 
+              className="product-name" 
+              style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', transition: 'color 0.2s' }} 
+              onClick={() => setSelectedProduct(productName)}
+              title="Click for product details"
+              onMouseOver={(e) => e.currentTarget.style.color = 'var(--gold)'}
+              onMouseOut={(e) => e.currentTarget.style.color = 'var(--text)'}
+            >
               {productName}
               <span className="country-chip">{country || 'Unknown'}</span>
             </h3>
@@ -167,7 +192,14 @@ export default function HomePage() {
                     const pct = planned > 0 ? Math.min(100, Math.round((actual / planned) * 100)) : 0;
                     
                     return (
-                      <div key={idx} className={`batch-card ${isCompleted ? 'completed-style' : ''}`}>
+                      <div 
+                        key={idx} 
+                        className={`batch-card ${isCompleted ? 'completed-style' : ''}`}
+                        onClick={() => setSelectedBatch(batch)}
+                        style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
+                        onMouseOver={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 6px 12px rgba(0,0,0,0.15)'; }}
+                        onMouseOut={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = 'none'; }}
+                      >
                         <div className="batch-top">
                           <div className="batch-info">
                             <span className="batch-no">{batch.batchNo}</span>
@@ -210,6 +242,21 @@ export default function HomePage() {
         <div className="empty-state">
           <h3>No records for this date</h3>
         </div>
+      )}
+
+      {selectedProduct && (
+        <ProductModal 
+          productName={selectedProduct} 
+          onClose={() => setSelectedProduct(null)} 
+          currentDate={currentDate} 
+        />
+      )}
+
+      {selectedBatch && (
+        <BatchModal 
+          batch={selectedBatch}
+          onClose={() => setSelectedBatch(null)}
+        />
       )}
     </div>
   );
